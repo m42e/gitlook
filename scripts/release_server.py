@@ -2,6 +2,7 @@
 
 import http.server
 import pathlib
+import socketserver
 import sys
 
 folder, version, port_file = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
@@ -41,6 +42,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-port_file.write_text(str(server.server_port))
+# Not HTTPServer: that looks up the name of its address, which can take very long on macOS.
+server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+server.daemon_threads = True
+port_file.write_text(str(server.server_address[1]))
 server.serve_forever()

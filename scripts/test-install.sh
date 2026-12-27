@@ -28,7 +28,8 @@ serve() { # version
   rm -f "$work/port"
   "$python" "$(native "$root/scripts/release_server.py")" "$(native "$work/files")" "$1" "$(native "$work/port")" &
   server=$!
-  for _ in $(seq 100); do [ -s "$work/port" ] && break; sleep 0.1; done
+  for _ in $(seq 300); do [ -s "$work/port" ] && break; sleep 0.1; done
+  [ -s "$work/port" ] || fail "the pretend release server did not start"
   GITLOOK_RELEASES=http://127.0.0.1:$(cat "$work/port")
   export GITLOOK_RELEASES
 }
