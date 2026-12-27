@@ -1,5 +1,10 @@
 # gitlook
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/overview-dark.png">
+  <img alt="gitlook showing the recent commits, uncommitted changes and assistant sessions of several repositories" src="./docs/overview-light.png">
+</picture>
+
 A small web server to browse a folder full of git repositories on your own machine:
 what happened where recently, files, READMEs, history, uncommitted changes, and the
 AI coding assistant sessions that belong to each repository.
