@@ -75,3 +75,7 @@ git tag v0.1.0 && git push origin main v0.1.0
 
 The [workflow](.github/workflows/build.yml) builds and tests on all platforms and
 publishes the release if everything passed.
+
+## License
+
+[MIT](LICENSE)

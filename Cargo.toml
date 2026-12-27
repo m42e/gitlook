@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Browse a folder full of git repositories and their AI assistant sessions"
 repository = "https://github.com/m42e/gitlook"
+license = "MIT"
 
 [dependencies]
 ammonia = "4.2.7"
