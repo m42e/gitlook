@@ -85,8 +85,11 @@ jobs:
           for _ in $(seq 50); do grep -q http: server.log && break; sleep 0.2; done
           cat server.log
           curl -fsS -o /dev/null http://127.0.0.1:4799/
-          curl -fsS http://127.0.0.1:4799/r/~ | grep -q 'Cargo.toml'
-          curl -fsS http://127.0.0.1:4799/r/~/-/blob/src/main.rs | grep -q 'class="source"'
+          # Not piped: grep stops at the first match, which curl reports as an error.
+          curl -fsS -o repo.html http://127.0.0.1:4799/r/~
+          grep -q 'Cargo.toml' repo.html
+          curl -fsS -o file.html http://127.0.0.1:4799/r/~/-/blob/src/main.rs
+          grep -q 'class="source"' file.html
           kill $!
       - name: Try the installer and self-update
         run: scripts/test-install.sh "dist/$ASSET" "$ASSET"
