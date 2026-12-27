@@ -410,7 +410,7 @@ pub fn session(app: &Arc<App>, tool: &str, id: &str) -> Page {
     let entries = entries.as_deref().map(|e| &e[skipped..]);
     let links = a.worktree.as_ref().or(a.repo.as_ref()).and_then(|id| snap.repo(id)).map(|r| {
         ChatLinks {
-            root: format!("{}/", r.path.display()),
+            root: format!("{}/", git::slashes(&r.path)),
             base: format!("{}/-", repo_url(&r.id)),
         }
     });

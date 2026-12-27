@@ -2,17 +2,21 @@
 name = "gitlook"
 version = "0.1.0"
 edition = "2024"
+description = "Browse a folder full of git repositories and their AI assistant sessions"
+repository = "https://github.com/m42e/gitlook"
 
 [dependencies]
 ammonia = "4.2.7"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+dunce = "1.0.5"
 maud = "0.28.0"
 memchr = "2.8.4"
 percent-encoding = "2.3.2"
 pulldown-cmark = "0.13.6"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 syntect = { version = "5.3.0", default-features = false, features = ["default-fancy"] }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net"] }
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-default-fancy"] }

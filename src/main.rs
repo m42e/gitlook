@@ -2,6 +2,7 @@ mod git;
 mod render;
 mod scan;
 mod sessions;
+mod update;
 mod views;
 
 use std::net::{IpAddr, SocketAddr};
@@ -22,6 +23,7 @@ const HELP: &str = "\
 gitlook - browse a folder full of git repositories
 
 Usage: gitlook [OPTIONS] [DIR]
+       gitlook self-update
 
   DIR                   Folder to look at (default: current directory)
   -p, --port <PORT>     Port to listen on (default: 4780)
@@ -29,7 +31,10 @@ Usage: gitlook [OPTIONS] [DIR]
   -d, --depth <N>       How deep to search for repositories (default: 4)
       --no-sessions     Do not show AI assistant sessions
       --expose-sessions Show sessions even if other machines can connect
-  -h, --help            Show this help";
+  -V, --version         Show the version
+  -h, --help            Show this help
+
+  self-update           Replace this program with the latest release";
 
 struct Args {
     dir: PathBuf,
@@ -60,6 +65,10 @@ fn parse_args() -> Result<Args, String> {
                 println!("{HELP}");
                 std::process::exit(0);
             }
+            "-V" | "--version" => {
+                println!("gitlook {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
             _ if name.starts_with('-') || dir.is_some() => {
                 return Err(format!("unexpected argument: {name}"));
             }
@@ -67,7 +76,7 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     let dir = dir.unwrap_or_else(|| ".".into());
-    let dir = dir.canonicalize().map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = git::canonical(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(Args { dir, addr: SocketAddr::new(host, port), depth, sessions, expose })
 }
 
@@ -79,6 +88,19 @@ struct Server {
 
 #[tokio::main]
 async fn main() {
+    update::clean_up();
+    // Only as the very first argument, a folder of that name is still `./self-update`.
+    if std::env::args_os().nth(1).is_some_and(|a| a == "self-update") {
+        if std::env::args_os().len() > 2 {
+            eprintln!("gitlook: self-update takes no arguments");
+            std::process::exit(2);
+        }
+        if let Err(e) = update::run() {
+            eprintln!("gitlook: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let args = parse_args().unwrap_or_else(|e| {
         eprintln!("gitlook: {e}\n\n{HELP}");
         std::process::exit(2);

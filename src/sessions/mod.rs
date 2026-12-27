@@ -103,8 +103,12 @@ impl Session {
             Tool::OpenCode => format!("opencode --session {}", self.id),
             Tool::VsCode | Tool::Antigravity => return None,
         };
-        let cwd = self.cwd.to_string_lossy().replace('\'', r"'\''");
-        Some(format!("cd '{cwd}' && {c}"))
+        let cwd = self.cwd.to_string_lossy();
+        Some(if cfg!(windows) {
+            format!("cd '{}'; {c}", cwd.replace('\'', "''")) // PowerShell
+        } else {
+            format!("cd '{}' && {c}", cwd.replace('\'', r"'\''"))
+        })
     }
 }
 
@@ -173,7 +177,8 @@ fn open_db(path: &Path) -> Option<Connection> {
     if !path.is_file() {
         return None;
     }
-    let file = utf8_percent_encode(path.to_str()?, ESCAPE).to_string();
+    let file = utf8_percent_encode(&crate::git::slashes(path), ESCAPE).to_string();
+    let file = file.trim_start_matches('/');
     // SQLite creates `-wal` and `-shm` files next to a database in WAL mode, even
     // when it is only read. Without pending changes in there, "immutable" gives the
     // same result and leaves the directory alone.
@@ -184,7 +189,7 @@ fn open_db(path: &Path) -> Option<Connection> {
     let pending = std::fs::metadata(wal).is_ok_and(|m| m.len() > 0);
     let query = if head[18] == 2 && !pending { "immutable=1" } else { "mode=ro" };
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
-    let db = Connection::open_with_flags(format!("file:{file}?{query}"), flags).ok()?;
+    let db = Connection::open_with_flags(format!("file:///{file}?{query}"), flags).ok()?;
     db.busy_timeout(std::time::Duration::from_millis(300)).ok()?;
     Some(db)
 }
@@ -219,8 +224,10 @@ pub fn clip(s: &str, max: usize) -> String {
 }
 
 fn file_uri(uri: &str) -> Option<PathBuf> {
-    let p = uri.strip_prefix("file://")?;
-    Some(PathBuf::from(percent_decode_str(p).decode_utf8_lossy().into_owned()))
+    let p = percent_decode_str(uri.strip_prefix("file://")?).decode_utf8_lossy();
+    // file:///c%3A/Users/me
+    let drive = cfg!(windows) && p.as_bytes().get(2) == Some(&b':');
+    Some(PathBuf::from(if drive { &p[1..] } else { &p }))
 }
 
 /// Plain text of the many shapes message content comes in.

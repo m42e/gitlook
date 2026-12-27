@@ -175,7 +175,7 @@ impl App {
 
     fn load(&self, f: &Found) -> (Repo, Option<PathBuf>) {
         let id = match f.path.strip_prefix(&self.root) {
-            Ok(p) if !p.as_os_str().is_empty() => p.to_string_lossy().into_owned(),
+            Ok(p) if !p.as_os_str().is_empty() => git::slashes(p),
             _ => "~".to_string(),
         };
         let repo = Repo {
@@ -219,7 +219,7 @@ impl App {
             .filter_map(|session| {
                 let cwd = real
                     .entry(session.cwd.clone())
-                    .or_insert_with_key(|p| p.canonicalize().unwrap_or_else(|_| p.clone()));
+                    .or_insert_with_key(|p| git::canonical(p).unwrap_or_else(|_| p.clone()));
                 let hit = cwd.ancestors().find_map(|a| dirs.get(a)).copied().or_else(|| {
                     // The directory is gone; the remote may still tell the repository.
                     remotes.get(&normalize_remote(session.remote.as_ref()?)).copied()
@@ -262,8 +262,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
         out.push(Found { path: dir.into(), bare: false, main: None });
     } else if let Ok(link) = std::fs::read_to_string(&dot_git) {
         let git_dir = dir.join(link.trim().trim_start_matches("gitdir:").trim());
-        let git_dir = git_dir.canonicalize().unwrap_or(git_dir);
-        let git_dir = git_dir.to_string_lossy();
+        let git_dir = git::canonical(&git_dir).unwrap_or(git_dir);
+        let git_dir = git::slashes(&git_dir);
         if let Some((main, _)) = git_dir.rsplit_once("/worktrees/") {
             let main = main.strip_suffix("/.git").unwrap_or(main);
             out.push(Found { path: dir.into(), bare: false, main: Some(main.into()) });

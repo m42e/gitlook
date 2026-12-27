@@ -33,6 +33,18 @@ pub struct Entry {
     pub size: Option<u64>,
 }
 
+/// Absolute path without links. Avoids the `\\\\?\\` form on Windows, which git and
+/// other tools do not understand.
+pub fn canonical(p: &Path) -> std::io::Result<PathBuf> {
+    dunce::canonicalize(p)
+}
+
+/// Path as text with `/` between the parts, also on Windows.
+pub fn slashes(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() }
+}
+
 pub fn command(dir: &Path) -> Command {
     let mut c = Command::new("git");
     c.args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=off"])
@@ -278,11 +290,12 @@ pub fn worktree_path(dir: &Path, rel: &str) -> Option<PathBuf> {
             _ => false,
         })
     };
-    if !clean(Path::new(rel)) {
+    // On Windows `.git::$INDEX_ALLOCATION` is another name for `.git`.
+    if !clean(Path::new(rel)) || (cfg!(windows) && rel.contains(':')) {
         return None;
     }
-    let base = dir.canonicalize().ok()?;
-    let full = base.join(rel).canonicalize().ok()?;
+    let base = canonical(dir).ok()?;
+    let full = canonical(&base.join(rel)).ok()?;
     let inside = full.strip_prefix(&base).ok()?;
     if !clean(inside) {
         return None;
@@ -297,7 +310,7 @@ pub fn worktree_path(dir: &Path, rel: &str) -> Option<PathBuf> {
                 .status()
                 .map_or(true, |s| s.code() != Some(1))
     };
-    if ignored(rel) || (inside != Path::new(rel) && ignored(inside.to_str()?)) {
+    if ignored(rel) || (inside != Path::new(rel) && ignored(&slashes(inside))) {
         return None;
     }
     Some(full)

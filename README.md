@@ -5,12 +5,32 @@ what happened where recently, files, READMEs, history, uncommitted changes, and 
 AI coding assistant sessions that belong to each repository.
 
 ```sh
-cargo install --path .
 cd ~/git && gitlook
 ```
 
 Then open <http://127.0.0.1:4780>. `gitlook --help` lists the options. The `git`
 command has to be installed.
+
+## Install
+
+Linux and macOS, to `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/m42e/gitlook/main/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/m42e/gitlook/main/install.ps1 | iex
+```
+
+Both take a version and a directory from the environment variables `GITLOOK_VERSION`
+and `GITLOOK_INSTALL_DIR`. There are programs for x64 and ARM on the
+[releases page](https://github.com/m42e/gitlook/releases) as well. To build it
+yourself, run `cargo install --path .`.
+
+`gitlook self-update` replaces the program with the latest release.
 
 ## Sessions
 
@@ -39,3 +59,14 @@ reader. The others keep working. Each one is a small file in `src/sessions`.
 - Repositories are searched up to 4 levels deep (`--depth`). Hidden folders,
   `node_modules`, `target` and the like are skipped.
 - Images in READMEs may be loaded from the internet, images in sessions never are.
+
+## Releasing
+
+Set the version in `Cargo.toml`, build once to update `Cargo.lock`, commit, then:
+
+```sh
+git tag v0.1.0 && git push origin main v0.1.0
+```
+
+The [workflow](.github/workflows/build.yml) builds and tests on all platforms and
+publishes the release if everything passed.

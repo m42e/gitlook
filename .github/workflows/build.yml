@@ -1,0 +1,129 @@
+name: Build
+
+# Every push and pull request is built and tested on all platforms. Pushing a tag
+# like v0.1.0 also publishes the programs as a release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The names are also used by install.sh, install.ps1 and src/update.rs.
+        # Linux uses musl, so that one program runs on every distribution.
+        include:
+          - platform: linux-amd64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - platform: darwin-amd64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - platform: darwin-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+          - platform: windows-amd64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            exe: .exe
+          - platform: windows-arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            exe: .exe
+    defaults:
+      run:
+        shell: bash
+    env:
+      ASSET: gitlook-${{ matrix.platform }}${{ matrix.exe }}
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --target "$CARGO_BUILD_TARGET"
+          rustup default stable
+      - name: Install musl
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Test
+        run: cargo test --release --locked
+      - name: Lint
+        run: cargo clippy --release --locked --all-targets
+      - name: Build
+        run: |
+          cargo build --release --locked
+          mkdir dist
+          cp "target/$CARGO_BUILD_TARGET/release/gitlook${{ matrix.exe }}" "dist/$ASSET"
+      - name: Start the server
+        run: |
+          "dist/$ASSET" --port 4799 . > server.log 2>&1 &
+          for _ in $(seq 50); do grep -q http: server.log && break; sleep 0.2; done
+          cat server.log
+          curl -fsS -o /dev/null http://127.0.0.1:4799/
+          curl -fsS http://127.0.0.1:4799/r/~ | grep -q 'Cargo.toml'
+          curl -fsS http://127.0.0.1:4799/r/~/-/blob/src/main.rs | grep -q 'class="source"'
+          kill $!
+      - name: Try the installer and self-update
+        run: scripts/test-install.sh "dist/$ASSET" "$ASSET"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gitlook-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version of the program
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gitlook-*
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        run: |
+          assets=(gitlook-{linux,darwin}-{amd64,arm64} gitlook-windows-{amd64,arm64}.exe)
+          sha256sum "${assets[@]}" | tee SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes "${assets[@]}" SHA256SUMS
